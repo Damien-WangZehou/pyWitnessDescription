@@ -1,0 +1,3 @@
+NLP 处理 description，未来可以考虑实现。
+  ParserBackend-NLP-spaCy  用 spaCy 分析修饰关系、否定和指代。
+  ParserBackend-LLM-OpenAI  用 OpenAI 模型提取相同的特征和维度。

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyWitnessDescription"
+version = "0.1.0"
+description = "Code and summarize features in English eyewitness descriptions"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.0"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pyWitnessDescription"]
+namespaces = false
