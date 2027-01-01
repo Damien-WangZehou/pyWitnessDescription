@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,11 +7,19 @@ name = "pyWitnessDescription"
 version = "0.1.0"
 description = "Code and summarize features in English eyewitness descriptions"
 readme = "README.md"
+authors = [{ name = "Damien Wang" }]
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["pandas>=2.0"]
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
+
+[project.urls]
+Repository = "https://github.com/Damien-WangZehou/pyWitnessDescription"
+Issues = "https://github.com/Damien-WangZehou/pyWitnessDescription/issues"
+Citation = "https://github.com/Damien-WangZehou/pyWitnessDescription/blob/main/CITATION.cff"
 
 [tool.setuptools.packages.find]
 where = ["src"]

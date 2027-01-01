@@ -1,105 +1,141 @@
 # pyWitnessDescription
 
-把英文目击描述编码成一张 pandas 表格。每条描述占一行，可以查看原文、特征是否被提及、具体维度的取值和四种状态，并绘制频率图。
+**English** · [简体中文](./README-CN.md)
 
-## 安装
+pyWitnessDescription is a rule-based Python package for analyzing how eyewitnesses describe a person's appearance in English. It returns a pandas table with one row per description. Each row preserves the original text and records the features mentioned, the details provided, and any uncertainty the rules detect.
 
-在本项目根目录运行以下命令。可编辑安装后，修改源码无需重新安装。
+“No glasses” counts as a **mention** of glasses. Checking the accuracy of a description requires independent information about the person.
 
-```powershell
+## Installation
+
+Install from source with Python 3.10 or later. The following commands include plotting support.
+
+```bash
+git clone https://github.com/Damien-WangZehou/pyWitnessDescription.git
+cd pyWitnessDescription
 python -m pip install -e ".[plot]"
 ```
 
-需要 Python 3.10 或更高版本。只做解析和统计时用 `python -m pip install -e .`，仅需 pandas。绘图还需要 Matplotlib。
+The core package requires pandas ≥ 2.0. Plotting requires Matplotlib ≥ 3.7. For parsing and statistics alone, use `python -m pip install -e .`.
 
-在 Jupyter 中，可直接在所用内核执行以下命令，然后重启内核。
+In Jupyter, run `%pip install -e ".[plot]"` from the repository root and restart the kernel.
 
-```python
-%pip install -e "D:/PhD/Software/pyWitnessDescription[plot]"
-```
+## Quick start
 
-## 分析一条或多条描述
+Each synthetic description below illustrates a different coding status for hair.
 
 ```python
-import pandas as pd
 import pyWitnessDescription as pwd
 
-descriptions = pd.Series([
-    "Black short curly hair, low hairline, dark skin.",
+
+def parse_descriptions(texts):
+    parser = pwd.DescriptionParser(texts)
+    parser.addParserBackend(pwd.ParserBackendMatch())
+    parser.addParserBackend(pwd.ParserBackendDictionaryContext())
+    return parser.parse()
+
+
+table = parse_descriptions([
+    "Short curly black hair.",
     "Possibly brown or black hair, big blue eyes.",
     "I cannot remember his hair.",
     "No glasses.",
 ])
 
-parser = pwd.DescriptionParser(descriptions)
-parser.addParserBackend(pwd.ParserBackendMatch())
-parser.addParserBackend(pwd.ParserBackendDictionaryContext())
-featureTable = parser.parse()
-
-print(featureTable[["Hair", "Hair status", "Hair length", "Hair texture", "Hair color"]])
+print(table[["Hair", "Hair status", "Hair length", "Hair texture", "Hair color"]])
 ```
 
-`ParserBackendMatch` 查找明确的特征词和固定短语。`ParserBackendDictionaryContext` 根据词典把修饰词与附近的特征关联。两者可以独立使用，也可以同时使用。表格会合并重复的值。
+`ParserBackendMatch` finds keywords and fixed expressions. `ParserBackendDictionaryContext` links modifiers to nearby features. In the second description, it assigns “black” to hair and “blue” to eyes. Both backends run locally and can be used separately or together.
 
-分析 CSV 时，将示例中的 `descriptions` 换成一列文本，再执行相同的解析步骤。
+| `Hair status` | `Hair` | Interpretation |
+| --- | ---: | --- |
+| `specified` | 1 | The first description specifies hair length, texture, and color. |
+| `uncertain` | 1 | The witness expresses doubt or gives alternatives. Both colors are retained. |
+| `unknown` | 1 | The witness mentions hair but cannot recall it or gives no codable detail. |
+| `unmentioned` | 0 | The parser finds no mention of hair. “No glasses” gives `Glasses status` = `specified`. |
+
+### Read a CSV column
+
+`DescriptionParser` accepts a string, a list of strings, or a pandas Series. It preserves the Series index and rejects non-string entries. The example drops missing values. Blank strings passed to the parser still count as rows.
 
 ```python
+import pandas as pd
+
 data = pd.read_csv("data.csv", encoding="utf-8-sig")
-descriptions = data["VerbalDescription"].dropna()
+csv_table = parse_descriptions(data["VerbalDescription"].dropna())
 ```
 
-这里选择排除缺失值，保留原始索引。解析器接受单个字符串、字符串列表或 Series。非字符串会触发异常，空字符串保留在分母中。请根据研究设计决定是否排除空白描述。
+## Codebook and frequencies
 
-## 查看编码和统计结果
+The codebook groups **dimensions** such as `Hair length` and `Hair color` under a **feature** such as `Hair`. The following examples use the four descriptions above.
 
 ```python
 codebook = pwd.DescriptionFeatureTable.codebook()
 print(codebook[codebook["Feature"] == "Hair"])
-print(pwd.FEATURES["Hair"])               # 查看原始词典与规则
+print(pwd.FEATURES["Hair"])
 
-print(featureTable.mention_counts())      # 特征和维度的计数
-print(featureTable.status_counts())       # 每个特征的四种状态
-print(featureTable.dimension_frequency()) # 全部维度的计数、分母和百分比
-print(featureTable.dimension_frequency("Hair", denominator="feature"))
+print(table.mention_counts()[["Hair", "Hair color"]])
+print(table.status_counts().loc["Hair"])
+print(table.dimension_frequency("Hair", denominator="feature"))
 ```
 
-| 状态 | 含义 |
-| --- | --- |
-| `unmentioned` | 未识别到该特征 |
-| `specified` | 有明确描述，包括明确否定，如 no glasses |
-| `uncertain` | 描述者表示不确定或给出备选项 |
-| `unknown` | 提到了该特征，但无法回忆或未提供可编码的细节 |
+Each description counts at most once per feature and once per dimension with a recorded value. The second row stores `brown | black` in one cell and counts once for hair color. Several dimensions can occur together, so their percentages can sum to more than 100%.
 
-一个特征或维度在同一行最多计一次。维度按非空编码值计数，多个值用 ` | ` 分隔。不同维度可以同时出现，百分比无需合计为 100%。这些统计反映当前规则的识别结果，研究时可对照 `Description` 列抽查原文。
+| `denominator` | Descriptions included | `Hair color` in this example |
+| --- | --- | ---: |
+| `"all"` (default) | All rows | 2/4 = 50% |
+| `"feature"` | Rows mentioning hair, including `uncertain` and `unknown` | 2/3 = 66.67% |
 
-`denominator="all"` 使用所有传入的描述，`denominator="feature"` 使用提到相应特征的描述，包含不确定和未知状态。后者分母为零时，表中为 NaN，图中为 N/A。`include_other=False` 可排除 other 维度。
+Use `table.dimension_frequency()` for all features. Set `include_other=False` to omit the `other` dimensions. A zero denominator gives `NaN` in the table and `N/A` in the plot.
 
-## 绘图
+## Plots
+
+Each plotting method returns a Matplotlib figure.
 
 ```python
 import matplotlib.pyplot as plt
 
-featureTable.plot_mention_frequency(top_n=10)
-featureTable.plot_status_distribution(["Hair", "Eyes", "Age"], labels="percent")
-fig = featureTable.plot_dimension_frequency("Hair", denominator="feature")
+table.plot_mention_frequency(top_n=10)
+table.plot_status_distribution(["Hair", "Eyes", "Glasses"], labels="percent")
+fig = table.plot_dimension_frequency("Hair", denominator="feature")
 fig.savefig("hair.png", dpi=300, bbox_inches="tight")
 plt.show()
 ```
 
-## 从原项目迁移
+## Research use
 
-旧代码中这三个模块的导入前缀从 `pyWitnessAI` 改为 `pyWitnessDescription`，也可直接从包顶层导入类。建议从原始描述重新运行解析。旧的 pickle 可能引用原模块路径。
+- **Check a sample of coded rows** against the original `Description` column. Pay particular attention to unfamiliar phrasing, negation, and ambiguous modifiers.
+- **Review the `Race` dictionary** before using this variable. Some mappings are study-specific, including “American” to `White`. Nationality does not establish racial identity.
+- **Report your coding choices**, including the backends, rule changes, exclusions, and denominator. If a witness provides several descriptions, each description contributes a separate row.
 
-| 文件 | 职责 |
+The codebook draws on the interview prompts in [Davis et al. (2015), Table 1](https://doi.org/10.3791/53298) and the coding procedure in [Handler and Frühholz (2021), SAI Statement Analysis](https://doi.org/10.3389/fpsyg.2021.675956). Validate the automated rules on your own data.
+
+## Citation
+
+If you use pyWitnessDescription in research, please cite the version you used. For a development version, include the Git commit (`git rev-parse HEAD`).
+
+> Wang, D. *pyWitnessDescription* (Version 0.1.0) [Computer software]. [GitHub](https://github.com/Damien-WangZehou/pyWitnessDescription).
+
+See [CITATION.cff](./CITATION.cff) for the citation metadata. On GitHub, select **Cite this repository** to copy an APA or BibTeX citation.
+
+## License
+
+You may use, modify, and redistribute pyWitnessDescription under the terms of the [BSD 3-Clause License](./LICENSE).
+
+## Development and tests
+
+| Module | Role |
 | --- | --- |
-| `DescriptionFeatureTable.py` | `FEATURES` 词典、特征表、状态、统计和绘图 |
-| `DescriptionParser.py` | 接收描述、按顺序调用后端、合并结果 |
-| `ParserBackends.py` | 关键词匹配、词典上下文和预留的后端接口 |
+| [DescriptionFeatureTable.py](./src/pyWitnessDescription/DescriptionFeatureTable.py) | Feature definitions, table construction, counts, and plots |
+| [DescriptionParser.py](./src/pyWitnessDescription/DescriptionParser.py) | Input handling and coordination of backends |
+| [ParserBackends.py](./src/pyWitnessDescription/ParserBackends.py) | Keyword matching and dictionary context |
 
-新增特征时，在 `FEATURES` 中添加词典条目，重启 Python 后重新解析。列名、状态和图表会随词典生成。研究中采用的 `Race` 映射是项目编码约定，部分国籍词也被映射成类别，不代表当事人的真实身份。换用其他研究样本前应复核规则。
+To add a feature, extend `FEATURES`, restart Python, and parse the descriptions again. Include a synthetic example and the expected coding in the [tests](./tests/test_description.py). The spaCy and OpenAI backends are [planned](./todolisl.txt).
 
-spaCy 和 OpenAI 后端仅预留接口，当前分析在本地完成。后续计划见 `todolisl.txt`。
+Run the tests from the repository root. They use synthetic data and skip the plot test if Matplotlib is unavailable.
 
-## 验证
+```bash
+python -m unittest discover -s tests -v
+```
 
-安装后在项目根目录运行 `python -m unittest discover -s tests -v`。测试使用内置的短句，无需研究数据。未安装 Matplotlib 时跳过绘图测试。
+If you are **migrating from pyWitnessAI**, change the import prefix for these modules to `pyWitnessDescription`. Recreate tables from the original text where possible, as older pickle files may reference the previous module paths.
